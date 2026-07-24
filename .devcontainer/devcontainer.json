@@ -1,0 +1,7 @@
+{
+  "name": "Rustpad",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "appPort": [3030, 5173]
+  }
+}
