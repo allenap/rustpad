@@ -1,0 +1,42 @@
+FROM rust:bookworm
+
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+
+RUN \
+    apt-get update && \
+    apt-get install -y --no-install-recommends less locales openssh-server && \
+    rm -rf /var/lib/apt/lists/*
+
+RUN localedef -i en_GB -c -f UTF-8 -A /usr/share/locale/locale.alias en_GB.UTF-8
+ENV LANG="en_GB.utf8"
+
+ADD https://wasm-bindgen.github.io/wasm-pack/installer/init.sh /bootstrap/wasm-pack.sh
+RUN sh /bootstrap/wasm-pack.sh
+ADD https://fnm.vercel.app/install /bootstrap/fnm.sh
+RUN bash /bootstrap/fnm.sh --install-dir /usr/local/bin --skip-shell
+RUN rm -rf /bootstrap
+
+# Install Node 24.
+RUN fnm install 24 && fnm default 24
+
+# Allow `ssh` connections with key auth only, and no passwords.
+RUN \
+    mkdir -p /root/.ssh && chmod 700 /root/.ssh && \
+    sed -i 's/^#\?PermitRootLogin.*/PermitRootLogin prohibit-password/' /etc/ssh/sshd_config && \
+    sed -i 's/^#\?PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config && \
+    mkdir /var/run/sshd
+
+# Environment gets clobbered somehow, perhaps when connecting via `ssh`. Put the
+# important bits into ~/.bashrc to give it a fighting chance of being picked up.
+RUN \
+    printf 'export "CARGO_HOME=%q"\n' "${CARGO_HOME}" >> ~/.bashrc && \
+    printf 'export "RUSTUP_HOME=%q"\n' "${RUSTUP_HOME}" >> ~/.bashrc && \
+    printf 'export "PATH=${CARGO_HOME}/bin:${PATH}"\n' >> ~/.bashrc && \
+    printf 'source <(fnm env)\n' >> ~/.bashrc
+
+# Ignored when connecting via `ssh`, but useful otherwise.
+WORKDIR /workspace
+
+EXPOSE 22 3030 5173
+
+CMD ["/usr/sbin/sshd", "-D"]
